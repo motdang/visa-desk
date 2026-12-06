@@ -10,6 +10,12 @@ window.DESK = {
   // pre-filled email, so the page still works with nothing behind it.
   endpoint: "https://api.chiangmaivisadesk.com/quote",
 
+  // Cloudflare Turnstile site key for the quote form (the public half; the
+  // secret half is the intake Worker's TURNSTILE_SECRET). Empty = no challenge.
+  // Set both together: a key here with no secret there, or the reverse, is
+  // the only way to get it wrong.
+  turnstile: "",
+
   // Reply-to inbox used by the email fallback.
   inbox: "hello@chiangmaivisadesk.com",
 

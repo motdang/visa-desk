@@ -111,6 +111,11 @@ export default {
     try { body = await request.json(); } catch (e) { return json({ error: "bad json" }, 400, origin); }
 
     if (body.company) return json({ ok: true }, 202, origin);          // bait field filled: drop quietly
+    // Bot check (ticket 115): with TURNSTILE_SECRET set, every enquiry needs a
+    // Turnstile token that Cloudflare confirms. Unset = no check, as before.
+    if (env.TURNSTILE_SECRET && !(await human(str(body.cfToken), request, env))) {
+      return json({ error: "challenge" }, 403, origin);
+    }
     const name = str(body.name), contact = str(body.contact);
     if (!name || !contact) return json({ error: "name and contact required" }, 422, origin);
 
@@ -187,6 +192,22 @@ function recipients(env, line) {
     .split(",")
     .map((s) => s.trim())
     .filter((s) => s.includes("@"));
+}
+
+async function human(token, request, env) {
+  if (!token) return false;
+  const f = new FormData();
+  f.append("secret", env.TURNSTILE_SECRET);
+  f.append("response", token);
+  const ip = request.headers.get("cf-connecting-ip");
+  if (ip) f.append("remoteip", ip);
+  try {
+    const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: f });
+    const o = await r.json();
+    return !!o.success;
+  } catch (e) {
+    return true;   // Cloudflare's check unreachable: let the enquiry in rather than lose a real one
+  }
 }
 
 function str(v) { return typeof v === "string" ? v.trim().slice(0, 2000) : ""; }
