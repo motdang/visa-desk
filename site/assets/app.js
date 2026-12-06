@@ -297,6 +297,30 @@
     var idem = "q_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
     var sending = false;
 
+    // Bot check (ticket 115): Cloudflare Turnstile, only when a site key is set.
+    // The widget sits above the send button and usually passes on its own.
+    var TS = C.endpoint && C.turnstile ? C.turnstile : "", tsBox = null;
+    var TSMSG = LANG === "th"
+      ? { wait: "รอสักครู่ ระบบกำลังตรวจสอบ แล้วกดส่งอีกครั้ง", again: "การตรวจสอบไม่ผ่าน ลองอีกครั้งแล้วกดส่ง" }
+      : { wait: "One moment while the check above finishes, then send.", again: "The check did not pass. Try it again, then send." };
+    if (TS) {
+      tsBox = document.createElement("div");
+      tsBox.className = "cf-turnstile";
+      tsBox.setAttribute("data-sitekey", TS);
+      tsBox.setAttribute("data-language", LANG === "th" ? "th" : "en");
+      tsBox.style.margin = ".75rem 0";
+      submit.parentNode.insertBefore(tsBox, submit);
+      var ts = document.createElement("script");
+      ts.src = "https://challenges.cloudflare.com/turnstile/v0/api.js";
+      ts.async = true; ts.defer = true;
+      document.head.appendChild(ts);
+    }
+    function tsToken() {
+      var f = form.querySelector('[name="cf-turnstile-response"]');
+      return f ? f.value : "";
+    }
+    function tsReset() { try { if (window.turnstile && tsBox) window.turnstile.reset(tsBox); } catch (e) {} }
+
     form.addEventListener("submit", function (ev) {
       ev.preventDefault();
       if (sending) return;
@@ -319,6 +343,11 @@
       data.landing = location.href.slice(0, 500);
       data.idempotencyKey = idem;
       data.submittedAt = new Date().toISOString();
+      delete data["cf-turnstile-response"];
+      if (TS) {
+        data.cfToken = tsToken();
+        if (!data.cfToken) { say(TSMSG.wait, "err"); return; }
+      }
 
       if (!C.endpoint) { mailto(data); return; }
 
@@ -331,9 +360,10 @@
           submit.textContent = "Sent";
           say("In. A price comes back to " + data.contact + ".", "ok");
         })
-        .catch(function () {
+        .catch(function (e) {
           sending = false;
           submit.textContent = "Send it";
+          if (e && e.message === "403") { tsReset(); say(TSMSG.again, "err"); return; }
           say("That did not go through. Opening an email with the same details.", "err");
           mailto(data);
         });
@@ -348,6 +378,7 @@
         if (!r.ok) throw new Error(r.status);
         return r;
       }).catch(function (e) {
+        if (e && e.message === "403") throw e;          // bot check refused: a retry with the same token fails too
         if (tries > 0) return new Promise(function (res) { setTimeout(res, 1200); }).then(function () { return post(url, body, tries - 1); });
         throw e;
       });

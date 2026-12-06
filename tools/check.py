@@ -27,6 +27,7 @@ VOCAB_HOSTS = {
     "schema.org", "creativecommons.org", "api.resend.com",
     "sitemaps.org", "www.sitemaps.org", "www.w3.org",
     "motdang.net", "offrampt.net",
+    "challenges.cloudflare.com",   # Turnstile bot check on the quote form (ticket 115)
 }
 
 PAGES = ["index.html", "us-visas/index.html", "farang-buddy/index.html", "partners/index.html",
